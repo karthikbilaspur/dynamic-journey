@@ -1,36 +1,68 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
-## Getting Started
+ Project Overview
+A component-based 2D React/Next.js game built with Bootstrap + FontAwesome. Player collects gems/power-ups while avoiding rocks and slime enemies. All game logic lives in one custom hook; components are purely presentational.
 
-First, run the development server:
+ Architecture
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+```
+_app.js → loads Bootstrap
+   ↓
+index.js → Game()
+   ↓
+useGameLogic() ← owns ALL state + game loop
+   ↓
+Components ← receive props, render UI
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+ Core Files
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. `useGameLogic.js` — Game Brain 
+Manages `gameState`: START_SCREEN | PLAYING | PAUSED | GAME_OVER | LOADING
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+State: score, health, powerupCount, powerupActive, all entity positions as `%`, direction, darkMode, messages
 
-## Learn More
+Systems:
+-Game Loop: 60fps `setInterval` when PLAYING. Handles movement, enemy AI, collisions, health
+-Movement: WASD/Arrow keys via `keysPressed` ref. Positions clamped to bounds
+-Collision: AABB checks using DOM rects relative to game area
+-Spawning: `placeRandomly()` avoids overlaps, 100 attempts max
+-Enemy AI: Simple chase toward player each frame
+-Power-ups: 10s immunity, enemy hit cooldown 500ms
+-Audio: Direct `.play()` calls via `audioRefs`
+-Performance: Direct DOM style updates in loop to avoid 60 re-renders/sec. Refs for timers/keys
 
-To learn more about Next.js, take a look at the following resources:
+2.Components
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| File | Purpose |
+| --- | --- |
+| Audio | `AudioPlayer` registers `<audio>` to parent refs. `GameAudio` bundles SFX + looping music |
+| Game Area | `GameArea` renders playfield. `GameElement` = reusable positioned div with sprite support. `ScoreMessage` = floating text |
+| UI/HUD | `GameHUD` shows score, health bar with color states, power-up timer. `Navbar` has game controls + dark mode. `LoadingOverlay` for LOADING state |
+| Modals | `StartGameModal`, `PauseGameModal`, `GameOverModal` — all Bootstrap modals that show/hide on `gameState`. Handle high score via localStorage |
+| Layout | `GameLayout` wraps Navbar + Footer, conditionally renders HUD |
+| Controls | `GameControlsPanel` adjusts power-up duration/delay. Hidden during play |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+3.pages/_app.js`
+Global Bootstrap CSS + dynamic import of Bootstrap JS for client-only
 
-## Deploy on Vercel
+4.pages/index.js` 
+Assembles everything: calls `useGameLogic()`, renders `GameAudio`, `GameLayout` with `GameArea`, HUD, modals
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+5.utils/constants.js`
+Game config: speeds, damage, timers, sprite configs, audio URLs, `GameState` enum, environment gradients
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+ Key Design Choices
+
+Strengths:
+1.Separation of concerns: Hook = logic, Components = UI
+2. Performance: Direct DOM writes in game loop, React only updates HUD/modals
+3. Extensible: New entities just need pos state + ref + add to spawn/collision
+4. Config-driven: All balance values in `constants.js`
+5. Persistent: Dark mode + high score in localStorage
+
+Tech Patterns:
+-`%`positioning for all entities — enables responsive playfield
+-Heavy ref usage for DOM/audio to bypass React render cycle
+-`useCallback` everywhere for stable function refs
+-Bootstrap JS imported dynamically to avoid SSR issues
+
